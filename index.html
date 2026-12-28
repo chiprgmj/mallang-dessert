@@ -70,6 +70,7 @@ header button{height:44px;padding:0 11px;white-space:nowrap;border-radius:14px;b
 .stp{display:flex;align-items:center;justify-content:space-between;margin-top:8px}.stp button:disabled{opacity:.4}
 #nm{display:block;width:100%;height:50px;border:2px solid #e59bb0;border-radius:14px;font:18px Jua,sans-serif;text-align:center;color:var(--ink);background:#fff}
 #msg{color:var(--cherry);margin:8px 0 0!important}#msg:empty{display:none}
+#card .go:disabled{opacity:.5}
 #lvs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-bottom:6px;max-height:44vh;overflow-y:auto}
 #lvs button{height:56px;border-radius:14px;background:#ffe9a8;font-size:20px;line-height:1.1;padding:0}
 #lvs small{display:block;font-size:13px}
@@ -229,7 +230,7 @@ const tap=id=>{const t=S.tiles[id];if(S.over||t.s===1||t.s===3)return;
 const begin=l=>{clearTimeout(timer);since=0;ghost=null;hist=[];S=fresh(l,deal(l),S?.items);build();draw();save();close()};
 
 /* ---------- 아이템 ---------- */
-const use=f=>{clock();since=0;clearTimeout(timer);ghost=null;const n=S.used+1,ms=S.ms,on=S.on;f();S.used=n;S.ms=ms;S.on=on;S.over=0;close();beep(520,390);draw();save()};
+const use=f=>{clock();since=0;clearTimeout(timer);ghost=null;const n=S.used+1,ms=S.ms,on=S.on;f();S.used=n;S.ms=ms;S.on=on;S.over=0;close();beep(520,390);draw();save();if(P.uid)cloud()};
 const act={
   undo:()=>use(()=>{const it=S.items;S=JSON.parse(hist.pop());S.items={...it,undo:0}}),
   mix:()=>use(()=>{mix(S);S.items.mix=0;hist=[]}),
@@ -250,7 +251,7 @@ const end=()=>{if(S.over===1){
     if(!S.paid){S.paid=1;S.rerun=!!P.stars[S.lv];S.gain=S.rerun?1:st;P.w+=S.gain;
       P.best??={};S.old=P.best[S.lv]??null;if(S.ms!=null&&(S.old===null||S.ms<S.old))P.best[S.lv]=S.ms}
     const got=S.gain??st;
-    P.stars[S.lv]=Math.max(P.stars[S.lv]||0,st);P.open=Math.max(P.open,Math.min(LV.length,S.lv+2));draw();save();upload();beep(523,659,784,1047);
+    P.stars[S.lv]=Math.max(P.stars[S.lv]||0,st);P.open=Math.max(P.open,Math.min(LV.length,S.lv+2));draw();save();cloud();beep(523,659,784,1047);
     show(`<div class="art">${svg(0)}${svg(1)}${svg(3)}</div><h2>${last?'모든 단계 완료!':'진열장을 비웠어요!'}</h2>${S.ms?`<p id="tm"><b>${mmss(S.ms)}</b> 만에 깼어요!<br>${S.old==null?'이 단계 첫 기록이에요.':S.ms<S.old?`새 최고 기록! 이전 기록은 ${mmss(S.old)}`:`최고 기록은 ${mmss(S.old)}`}</p>`:''}<p>${S.rerun?'이미 깬 단계라 ':''}별 ${got}개를 받아서 이제 ★${P.w}개예요.${S.rerun?' 새 단계를 깨면 최대 3개를 받아요.':''}</p>${go('nx',last?'단계 고르기':`${S.lv+2}단계로`,1)}${LIVE?go('rv',P.name?'이 단계 순위 보기':'별명 정하고 순위 올리기'):''}${go('rp','이 단계 새 배치로 하기')}`,{nx:last?levels:()=>begin(S.lv+1),rp:()=>begin(S.lv),...(LIVE?{rv:()=>P.name?ranks(S.lv+1):naming(S.lv+1)}:{})})}
   else if(S.over===2){beep(300,220);const rich=P.w>=PRICE,o=S.held.includes(null)&&(S.items.out||rich),u=hist.length&&(S.items.undo||rich),tag=i=>S.items[i]?'':`별 ${PRICE}개로 `,run=i=>()=>{if(S.items[i]||pay(i))act[i]()};
     show(`<div class="art">${svg(6)}</div><h2>쟁반이 꽉 찼어요</h2><p>${o||u?`아이템을 쓰면 이어서 할 수 있어요. 가진 별 ★${P.w}`:'새 배치로 다시 도전해 보세요.'}</p>${o?go('c1',tag('out')+'3개 빼두고 계속',1):''}${u?go('c2',tag('undo')+'한 수 되돌리고 계속',!o):''}${go('nw','새 배치로 하기',!o&&!u)}`,
@@ -265,15 +266,16 @@ addEventListener('keydown',e=>{if(e.key==='Escape'&&!veil.hidden&&!S.over)close(
 /* ---------- 순위 (Firebase Firestore, 공개 주소에서만 사용) ---------- */
 // players/{별명} = {top: 최고 단계, ms: 그 단계 기록, rank: 정렬용}, stages/{단계}/scores/{별명} = {ms}
 const LIVE=location.hostname.endsWith('.github.io'),DB='https://firestore.googleapis.com/v1/projects/mallang-dessert/databases/(default)/documents',NOREC=99999999;
+let user=null; // 로그인한 구글 계정 (Firebase 사용자)
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const call=async(path,method,body)=>{const c=new AbortController(),t=setTimeout(()=>c.abort(),10000);
-  try{const q=await fetch(DB+path,{method,signal:c.signal,headers:body?{'Content-Type':'application/json'}:undefined,body:body&&JSON.stringify(body)});return{code:q.status,data:await q.json().catch(()=>null)}}
+  try{const tk=user?await user.getIdToken():'';const q=await fetch(DB+path,{method,signal:c.signal,headers:{...(body?{'Content-Type':'application/json'}:{}),...(tk?{Authorization:'Bearer '+tk}:{})},body:body&&JSON.stringify(body)});return{code:q.status,data:await q.json().catch(()=>null)}}
   catch(e){return{code:0}}finally{clearTimeout(t)}};
-const put=(path,o)=>call(path,'PATCH',{fields:Object.fromEntries(Object.entries(o).map(([k,v])=>[k,{integerValue:String(v)}]))});
+const put=(path,o)=>call(path,'PATCH',{fields:Object.fromEntries(Object.entries(o).map(([k,v])=>[k,typeof v==='number'?{integerValue:String(v)}:{stringValue:v}]))});
 const topRow=()=>{const n=Math.max(0,...Object.keys(P.stars).map(i=>+i+1)),b=P.best?.[n-1],ms=b==null?NOREC:Math.round(b);return{top:n,ms,rank:n*100000000-ms}};
 // 아직 안 올린 최고 기록만 올린다. 인터넷이 끊겨 실패하면 다음에 다시 시도한다
 let busy=false;
-const upload=async()=>{if(!LIVE||!P.name||busy)return;busy=true;const me=encodeURIComponent(P.name);P.sent??={};
+const upload=async()=>{if(!LIVE||!P.name||busy||(P.uid&&!user))return;busy=true;const me=encodeURIComponent(P.name);P.sent??={};
   for(const i in P.best||{}){const ms=Math.round(P.best[i]);if(P.sent[i]!=null&&P.sent[i]<=ms)continue;
     const q=await put(`/stages/${+i+1}/scores/${me}`,{ms});if(q.code===200||q.code===403)P.sent[i]=ms;else break}
   const t=topRow();if(!(P.sentRank>=t.rank)){const q=await put(`/players/${me}`,t);if(q.code===200||q.code===403)P.sentRank=t.rank}
@@ -284,21 +286,62 @@ const fetchTop=async lv=>{const f=lv?'ms':'rank';
   return q.data.filter(x=>x.document).map(({document:d})=>({n:decodeURIComponent(d.name.split('/').pop()),ms:+d.fields.ms?.integerValue,top:+d.fields.top?.integerValue}))};
 let ask=0;
 const ranks=async lv=>{const id=++ask,back=()=>{ask++;close();if(S.over)end()};
-  show(`<h2>순위</h2>${P.name?'':go('mk','별명 정하고 순위 올리기')+'<div style="height:10px"></div>'}<div class="tab"><button id="ra" aria-pressed="${!lv}">전체</button><button id="rs" aria-pressed="${!!lv}">단계별</button></div>${lv?`<div class="stp"><button id="pv" ${lv<2?'disabled':''}>이전</button><span>${lv}단계</span><button id="nxs" ${lv>=LV.length?'disabled':''}>다음</button></div>`:''}<div id="rk"><p>불러오는 중이에요</p></div>${go('bk','게임으로 돌아가기',1)}`,
-    {...(P.name?{}:{mk:()=>naming(lv)}),ra:()=>ranks(0),rs:()=>ranks(lv||S.lv+1),...(lv?{pv:()=>ranks(lv-1),nxs:()=>ranks(lv+1)}:{}),bk:back});
-  await upload();const a=await fetchTop(lv);if(id!==ask||!$('rk'))return;
+  show(`<h2>순위</h2>${P.name?'':go('mk','별명 정하고 순위 올리기')+'<div style="height:10px"></div>'}<div class="tab"><button id="ra" aria-pressed="${!lv}">전체</button><button id="rs" aria-pressed="${!!lv}">단계별</button></div>${lv?`<div class="stp"><button id="pv" ${lv<2?'disabled':''}>이전</button><span>${lv}단계</span><button id="nxs" ${lv>=LV.length?'disabled':''}>다음</button></div>`:''}<div id="rk"><p>불러오는 중이에요</p></div>${go('bk','게임으로 돌아가기',1)}${go('gg',P.uid?'구글로 기록 지키는 중':'구글로 기록 지키기')}`,
+    {gg:()=>account(lv),...(P.name?{}:{mk:()=>naming(lv)}),ra:()=>ranks(0),rs:()=>ranks(lv||S.lv+1),...(lv?{pv:()=>ranks(lv-1),nxs:()=>ranks(lv+1)}:{}),bk:back});
+  await cloud();const a=await fetchTop(lv);if(id!==ask||!$('rk'))return;
   const rows=a?.filter(x=>lv||x.top>0);
   $('rk').innerHTML=!a?'<p>순위를 불러오지 못했어요. 잠시 뒤 다시 열어보세요.</p>':!rows.length?'<p>아직 기록이 없어요. 첫 주인공이 되어보세요!</p>':
     rows.map((x,i)=>`<div class="${x.n===P.name?'me':''}"><b>${i+1}</b><span>${esc(x.n)}</span><i>${lv?mmss(x.ms):x.top+'단계'}</i></div>`).join('')};
-const naming=lv=>{ask++;show(`<h2>별명 정하기</h2><p>한글, 영어, 숫자로 2~8자예요. 누구나 볼 수 있으니 실명은 쓰지 마세요. 한 번 정하면 바꿀 수 없어요.</p><input id="nm" maxlength="8" autocomplete="off" aria-label="별명"><p id="msg" role="status"></p>${go('ok','이 별명으로 정하기',1)}${go('no','나중에 하기')}`,{no:()=>ranks(lv),ok:async()=>{
+const naming=lv=>{ask++;show(`<h2>별명 정하기</h2><p>한글, 영어, 숫자로 2~8자예요. 누구나 볼 수 있으니 실명은 쓰지 마세요. 한 번 정하면 바꿀 수 없어요.</p><input id="nm" maxlength="8" autocomplete="off" aria-label="별명"><p id="msg" role="status"></p>${go('ok','이 별명으로 정하기',1)}${P.uid?'':go('hv','이미 별명이 있어요 (구글 로그인)')}${go('no','나중에 하기')}`,{no:()=>ranks(lv),...(P.uid?{}:{hv:()=>account(lv)}),ok:async()=>{
     const n=$('nm').value.trim().normalize('NFC'),say=t=>{if($('msg'))$('msg').textContent=t};
     if(!/^[가-힣a-zA-Z0-9]{2,8}$/.test(n))return say('한글, 영어, 숫자로 2~8자를 적어주세요.');
     $('ok').disabled=true;say('확인하는 중이에요');const t=topRow(),path='/players/'+encodeURIComponent(n);
     const q=await put(path+'?currentDocument.exists=false',t);
-    if(q.code===200){P.name=n;P.sentRank=t.rank;P.sent={};save();beep(660,990);return $('nm')?ranks(lv):0}
+    if(q.code===200){P.name=n;P.sentRank=t.rank;P.sent={};save();if(user)await claim();cloud();beep(660,990);return $('nm')?ranks(lv):0}
     // 거절되면 이미 있는 별명인지, 저장소 문제인지 구분한다
     const c=q.code===409||q.code===400||q.code===403?(await call(path,'GET')).code:0;
     say(c===200?'이미 있는 별명이에요. 다른 별명을 골라주세요.':c?'순위표가 아직 준비 중이에요. 나중에 다시 해주세요.':'인터넷 연결을 확인해 주세요.');if($('ok'))$('ok').disabled=false}});$('nm').focus()};
+
+/* ---------- 구글 로그인과 기기 간 이어하기 (원하는 사람만) ---------- */
+// users/{계정} = 내 진행 기록(본인만 읽기), owners/{별명} = 그 별명의 주인
+const SDK='https://www.gstatic.com/firebasejs/10.12.2/',CONF={apiKey:'AIzaSyDOYTShNzEZgpX2Ez_TGEjCg2tiAc7HfeE',authDomain:'mallang-dessert.firebaseapp.com',projectId:'mallang-dessert'};
+let A=null,sdk=null;
+const loadAuth=()=>sdk??=(async()=>{const [a,b]=await Promise.all([import(SDK+'firebase-app.js'),import(SDK+'firebase-auth.js')]);
+  const auth=b.getAuth(a.initializeApp(CONF));await auth.authStateReady();A={auth,...b};if(P.uid&&auth.currentUser?.uid===P.uid)user=auth.currentUser})().catch(e=>{sdk=null;throw e});
+// 별명을 내 계정에 묶는다. 이미 다른 계정의 별명이면 이 기기에서 별명을 비운다
+const claim=async()=>{const p='/owners/'+encodeURIComponent(P.name),q=await put(p+'?currentDocument.exists=false',{uid:user.uid});if(q.code===200)return true;
+  if(q.code===0)return false;if((await call(p,'GET')).code===200)return true;
+  P.name='';P.sent={};P.sentRank=undefined;save();return false};
+const merge=c=>{const d=c.d,b=P.base,fit=n=>Math.max(0,Math.min(1,n));
+  P.open=Math.max(P.open,d.open||1);for(const i in d.stars)P.stars[i]=Math.max(P.stars[i]||0,d.stars[i]);
+  P.best??={};for(const i in d.best)P.best[i]=Math.min(P.best[i]??Infinity,d.best[i]);
+  // 별과 아이템: 처음 연결할 때는 많은 쪽, 그 뒤로는 다른 기기의 값에 이 기기에서 바뀐 만큼만 더한다
+  P.w=b?Math.max(0,d.w+P.w-b.w):Math.max(P.w,d.w);
+  for(const i in S.items)S.items[i]=b?fit((d.items?.[i]||0)+S.items[i]-b.items[i]):Math.max(S.items[i],d.items?.[i]||0);
+  if(c.name&&c.name!==P.name){P.name=c.name;P.sent={};P.sentRank=undefined}
+  P.rev=c.rev;P.base={w:P.w,items:{...S.items}}};
+let syncing=null;
+const sync=()=>syncing??=(async()=>{try{if(!P.uid)return false;if(!user)await loadAuth().catch(()=>{});if(!user)return false;
+  const path='/users/'+user.uid,q=await call(path,'GET');if(q.code===200){const f=q.data.fields,c={name:f.name.stringValue,rev:f.rev.stringValue,d:JSON.parse(f.data.stringValue)};if(c.rev!==P.rev)merge(c)}else if(q.code!==404)return false;
+  if(P.name&&P.owned!==P.name&&await claim())P.owned=P.name;
+  const base={w:P.w,items:{...S.items}},rev=Math.random().toString(36).slice(2)+Date.now().toString(36);
+  const o=await put(path,{name:P.name||'',rev,data:JSON.stringify({open:P.open,stars:P.stars,best:P.best||{},...base})});
+  if(o.code!==200)return false;P.rev=rev;P.base=base;save();draw();return true}catch(e){return false}finally{syncing=null}})();
+const cloud=async()=>{if(!LIVE)return;if(P.uid)await sync();await upload()};
+const INAPP=/KAKAOTALK|NAVER\(inapp|Instagram|FBAN|FBAV|Line\//i.test(navigator.userAgent);
+const account=lv=>{ask++;const say=t=>{if($('msg'))$('msg').textContent=t},back=()=>ranks(lv);
+  if(P.uid)return show(`<h2>기록 지키는 중</h2><p>${P.name?`별명 <b>${esc(P.name)}</b> 님의 `:''}별, 단계, 시간 기록이 구글 계정에 저장돼요. 다른 기기에서도 같은 계정으로 로그인하면 이어져요.</p><p id="msg" role="status"></p>${go('no','돌아가기',1)}${go('lo','로그아웃')}`,{no:back,lo:async()=>{
+    // 기록이 안전하게 올라간 것을 확인한 뒤에만 이 기기를 비운다
+    $('lo').disabled=true;say('기록을 저장하는 중이에요');if(!await sync()){say('기록을 저장하지 못해서 로그아웃하지 않았어요. 인터넷을 확인해 주세요.');if($('lo'))$('lo').disabled=false;return}
+    await A.signOut(A.auth).catch(()=>{});user=null;P={open:1,stars:{},snd:P.snd,w:0};S=undefined;begin(0);levels()}});
+  show(`<h2>구글로 기록 지키기</h2><p>${INAPP?'지금 화면에서는 구글 로그인이 막혀 있어요. 주소를 복사해서 크롬이나 사파리로 열어주세요.':'폰을 바꿔도 별과 단계, 별명이 이어져요. 순위에는 별명만 보이고, 로그인한 이메일은 게임을 만든 사람의 관리 화면에만 보여요.'}</p><p id="msg" role="status"></p>${INAPP?'':go('in','구글로 로그인',1)}${go('no','나중에 하기',INAPP)}`,{no:back,...(INAPP?{}:{in:async()=>{
+    if(!A)return;$('in').disabled=true;let c;
+    try{c=await A.signInWithPopup(A.auth,new A.GoogleAuthProvider())}
+    catch(e){const k=e?.code||'';if($('in'))$('in').disabled=false;return say(/closed|cancelled/.test(k)?'로그인 창이 닫혔어요. 다시 눌러주세요.':/blocked/.test(k)?'팝업이 막혀 있어요. 팝업을 허용하고 다시 눌러주세요.':/unauthorized-domain/.test(k)?'이 주소가 아직 허용되지 않았어요. (승인된 도메인 설정)':/not-allowed|configuration/.test(k)?'구글 로그인이 아직 켜지지 않았어요.':'로그인하지 못했어요. 잠시 뒤 다시 해주세요.')}
+    user=c.user;P.uid=user.uid;save();say('기록을 합치는 중이에요');const had=P.name,ok=await sync();
+    if(!ok){P.uid=undefined;user=null;save();await A.signOut(A.auth).catch(()=>{});if($('in'))$('in').disabled=false;return say('기록 저장이 아직 준비 중이에요. 잠시 뒤 다시 해주세요.')}
+    beep(660,880,990);upload();if(had&&!P.name)return naming(lv);account(lv)}})});
+  if(!INAPP&&!A){$('in').disabled=true;say('로그인을 준비하는 중이에요');loadAuth().then(()=>{if($('in')){$('in').disabled=false;say('')}},()=>say('인터넷 연결을 확인하고 다시 열어주세요.'))}};
 if(LIVE){$('rkb').hidden=false;$('rkb').onclick=()=>ranks(0)}
 
 /* ---------- 시작 ---------- */
@@ -309,7 +352,7 @@ const start=d=>{let v=d&&d.S?d:null;if(!v)try{v=JSON.parse(localStorage.getItem(
   const ro=new ResizeObserver(()=>{size();if(S)draw()});
   if(v?.S?.tiles?.length&&LV[v.S.lv]){S=v.S;size();build();draw();if(S.over)end()}
   else{size();begin(0);levels(true)}
-  ro.observe(stage)};
+  ro.observe(stage);if(P.uid)cloud()};
 if(window.claude?.hot?.ready)window.claude.hot.ready(start);else start(window.claude?.hot?.data);
 }
 </script></body></html>
