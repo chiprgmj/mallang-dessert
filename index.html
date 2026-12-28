@@ -36,6 +36,10 @@ header button{height:44px;padding:0 11px;white-space:nowrap;border-radius:14px;b
 .t{position:absolute;left:0;top:0;padding:0;border-radius:22%;background:#fffdf8;box-shadow:inset 0 0 0 1px #f0d3c6,0 3px 0 #e6b3a4,0 4px 4px #4a233826;transition:transform .24s cubic-bezier(.3,1.2,.5,1),width .2s,height .2s,opacity .2s}
 .t svg{display:block;width:100%;height:100%;padding:1px;pointer-events:none}
 .t::after{content:"";position:absolute;inset:0;border-radius:inherit;background:#6b3a55;opacity:0;transition:opacity .15s}
+/* 탑: 남은 장수만큼 모서리가 층층이 보인다 */
+.t.tw{box-shadow:inset 0 0 0 1px #e0ab9c,0 3px 0 #f2c4b6}.t.tw.odd{box-shadow:inset 0 0 0 1px #c97a6c,0 3px 0 #cf8676}
+.t.last{background:#ffe07a;box-shadow:inset 0 0 0 3px #f0a321,0 3px 0 #c97a12}
+.pl{position:absolute;height:9px;border-radius:3px 3px 12px 12px;background:#7cc4e8;box-shadow:inset 0 -3px 0 #4f9fc8}
 .t.no{cursor:default}.t.no::after{opacity:.48}
 .t.bye{opacity:0;pointer-events:none}
 .t.nudge{animation:n .2s}@keyframes n{50%{margin-left:4px}}
@@ -122,6 +126,11 @@ const LV=[[6,4,2,1],[10,6,2,2],[14,7,3,2],[18,8,3,3],[20,9,4,3],[24,10,4,3],[27,
 // 11~100단계: 짝을 점점 멀리, 더미를 점점 좁고 높게. 10의 배수는 도전 단계, 바로 다음은 숨 돌리는 단계
 for(let l=10;l<100;l++){const p=((l-9)/90)**.6,e=l%10===9?1:l%10===0?-1:0;
   LV.push([37+Math.round(p*11)+e*2,15+Math.round(p*11),6+Math.round(p*2),3,p<.7?6:5,4+Math.round(p*9)+e*2,p<.4?1:2])}
+// 쌓는 모양: 0 한 덩어리, 1 두 덩어리, 2 도넛, 3 계단. 같은 단계는 늘 같은 모양이다
+const shapeOf=l=>l<10?0:l%4;
+// 탑 높이 목록. 뒤로 갈수록 많고 높게, 도전 단계(10의 배수)는 하나 더
+const towersOf=l=>{if(l<10)return[];const ch=l%10===9?1:0,[k,a,b]=l<30?[l%3?0:1,3,4]:l<60?[1+l%2,4,6]:[2+(l*2/3|0)%3,6,8];
+  return Array.from({length:k+ch},()=>a+Math.floor(Math.random()*(b-a+1)))};
 const R=n=>Math.floor(Math.random()*n);
 const shuf=a=>{for(let i=a.length-1;i>0;i--){const j=R(i+1);[a[i],a[j]]=[a[j],a[i]]}return a};
 // 위에 겹친 타일이 하나도 없어야 선택 가능
@@ -130,17 +139,23 @@ const free=(t,ts)=>!ts.some(o=>o.s===0&&covers(o,t));
 // 실제로 집을 수 있는 순서를 하나 만든다
 const order=ts=>{const left=ts.filter(t=>t.s===0),o=[];
   while(left.length){const f=left.filter(t=>!left.some(u=>covers(u,t))),t=f[R(f.length)];o.push(t);left.splice(left.indexOf(t),1)}return o};
-// 층마다 좌우 대칭으로 자리를 고른다 (W: 가로 칸 수, 줄일수록 좁고 높게 쌓인다)
-const place=(n,layers,W=6)=>{const out=[];let id=0;
-  for(let z=0;z<layers;z++){let q=Math.round(n*(z+1)/layers)-out.length;const o=z%2,w=W-o,hh=6-o,x0=o,m=2*w-2,c=[],add=(x,y)=>{out.push({id:id++,x:x+x0,y:y+o,z,k:0,s:0});q--};
-    for(let y=0;y<hh;y++)for(let x=0;x<=(w-1)/2;x++)c.push([x*2,y*2,Math.random()*(z?5:3)+Math.hypot(x-(w-1)/2,y-(hh-1)/2)*(z?1.2:.8)]);
-    c.sort((a,b)=>a[2]-b[2]);
-    for(const [x,y] of c){const xs=x===m-x?[x]:[x,m-x];if(q&&xs.length<=q)xs.forEach(v=>add(v,y))}
-    for(const [x,y] of c)for(const v of [x,m-x])if(q&&!out.some(t=>t.z===z&&t.x===v+x0&&t.y===y+o))add(v,y);
-  }return out};
+// 자리를 고른다 (W: 가로 칸 수). 탑은 맨 아랫줄에 한 줄로 서고, 큰 더미는 그 위쪽에 쌓는다
+const TX=[[],[5],[2,8],[1,5,9],[0,3,7,10],[0,3,5,7,10]];
+const place=(n,layers,W=6,shape=0,tw=[])=>{const out=[];let id=0;if(shape)W=6;
+  const pad=6-W,cx=5,ym=tw.length?7:10,cy=ym/2,flip=Math.random()<.5,main=n-tw.reduce((a,b)=>a+b,0);
+  const ok=(x,y,z)=>x>=pad&&x<=10-pad&&y<=ym&&(shape===1?x<=3||x>=7:shape===2?!(Math.abs(x-cx)<3&&Math.abs(y-cy)<(tw.length?2:3)):shape===3?(flip?10-x:x)/10>=Math.min(z,layers-1)/layers*.75:true);
+  for(let z=0;out.length<main&&z<layers+8;z++){let q=Math.round(main*Math.min(1,(z+1)/layers))-out.length;const c=[],o=(z+pad)%2,mir={};
+    for(let y=z%2;y<=10;y+=2)for(let x=o;x<=10;x+=2){if(!ok(x,y,z))continue;
+      const m=shape===3?x:Math.min(x,10-x),rnd=mir[m+','+y]??=Math.random()*(z?5:3),mx=shape===1?1.5:cx;
+      const far=shape===2?0:shape===3?Math.abs(y-cy)/4:Math.hypot((m-mx)/2,(y-cy)/2)*(z?1.2:.8);
+      const up=z&&!out.some(t=>t.z===z-1&&Math.abs(t.x-x)<2&&Math.abs(t.y-y)<2)?6:0;
+      c.push([x,y,rnd+far+up])}
+    c.sort((a,b)=>a[2]-b[2]);for(const [x,y] of c.slice(0,q))out.push({id:id++,x,y,z,k:0,s:0})}
+  tw.forEach((th,i)=>{for(let z=0;z<th;z++)out.push({id:id++,x:TX[tw.length][i],y:10,z,k:0,s:0,th})});
+  return out};
 // 풀이 순서를 따라 그림을 배정 → 항상 깰 수 있는 순서가 존재 (열린 묶음 3개 이하 = 쟁반 최대 6칸)
 // far: 멀리 두는 묶음은 다음 짝까지 far/2~far개 뒤에 놓는다. 이 값이 거리의 상한이라 터무니없이 멀어지지 않는다
-const deal=l=>{const [g,kinds,layers,D,W,far,L]=LV[l],ts=place(g*3,layers,W);
+const deal=l=>{const [g,kinds,layers,D,W,far,L]=LV[l],ts=place(g*3,layers,W,shapeOf(l),towersOf(l));
   const ks=shuf([...ART.keys()]).slice(0,kinds),q=shuf([...Array(g).keys()].map(i=>ks[i%kinds])),open=[];
   order(ts).forEach((t,i)=>{let can=open.filter(o=>o.at<=i);
     if(q.length&&open.length<D&&(!can.length||Math.random()<.6)){const o={k:q.pop(),n:3,at:0,far:far>0&&open.filter(x=>x.far).length<L};open.push(o);can.push(o)}
@@ -193,7 +208,10 @@ const size=()=>{const w=stage.clientWidth,h=stage.clientHeight,t=Math.floor(Math
 const grid=()=>{const xs=S.tiles.map(t=>t.x),ys=S.tiles.map(t=>t.y),x=Math.min(...xs),y=Math.min(...ys),c=(Math.max(...xs)-x)/2+1,r=(Math.max(...ys)-y)/2+1;
   const b=Math.floor(Math.min((box.w-8)/c,box.room/r,box.t*1.3));
   return{b,bx:(box.w-c*b)/2-x*b/2,by:box.top+(box.room-r*b)/2-y*b/2}};
-const build=()=>{Object.values(els).forEach(e=>e.remove());els={};
+// 탑 받침 접시
+let plates=[];
+const build=()=>{Object.values(els).forEach(e=>e.remove());els={};plates.forEach(p=>p.e.remove());
+  plates=S.tiles.filter(t=>t.th&&t.z===0).map(t=>{const e=document.createElement('i');e.className='pl';stage.append(e);return{e,t}});
   for(const t of S.tiles){const e=document.createElement('button');e.className='t';e.onclick=()=>tap(t.id);stage.append(e);els[t.id]=e}};
 const draw=()=>{if(!box)return;const {t:u,x0,ty,ly}=box,{b,bx,by}=grid(),row=ghost?ghost.before:S.tray;
   for(const t of S.tiles){const e=els[t.id];
@@ -201,14 +219,17 @@ const draw=()=>{if(!box)return;const {t:u,x0,ty,ly}=box,{b,bx,by}=grid(),row=gho
     let x,y,z,c=1;const n=row.indexOf(t.id);
     if(n>=0){x=x0+n*u;y=ty;z=900+n;if(ghost?.pop&&ghost.same.includes(t.id))c=.2}
     else if(t.s===2){x=x0+(4+S.held.indexOf(t.id))*u;y=ly;z=800}
-    else if(t.s===0){x=bx+t.x*b/2;y=by+t.y*b/2;z=t.z*50+t.y+1}
+    else if(t.s===0){x=bx+t.x*b/2;y=by+t.y*b/2;if(t.th)y-=t.z*Math.min(6,(b/2-3)/(t.th-1));z=t.z*50+t.y+1}
     else{e.classList.add('bye');e.disabled=true;continue}
     const pop=ghost?.pop&&ghost.same.includes(t.id),no=t.s===0&&!free(t,S.tiles);
-    e.classList.toggle('bye',!!pop);e.classList.toggle('no',no);
+    e.classList.toggle('bye',!!pop);e.classList.toggle('no',no);e.classList.toggle('tw',!!t.th&&t.s===0);e.classList.toggle('odd',!!t.th&&t.s===0&&t.z%2===1);
+    // 탑의 마지막 한 장은 황금 타일로 보여준다
+    const lastOne=!!t.th&&t.s===0&&t.z===0&&!no;e.classList.toggle('last',lastOne);
     e.disabled=t.s===1||t.s===3;e.setAttribute('aria-disabled',no);
-    e.setAttribute('aria-label',ART[t.k][0]+(n>=0?', 쟁반':no?', 가려짐':''));
+    e.setAttribute('aria-label',ART[t.k][0]+(n>=0?', 쟁반':no?', 가려짐':lastOne?', 탑의 마지막 타일':''));
     const g=t.s===0?b:u;e.style.width=g-1+'px';e.style.height=g-4+'px';e.style.zIndex=z;
     e.style.transform=`translate(${x+.5}px,${y+.5}px) scale(${c})`}
+  for(const {e,t} of plates)e.style.cssText=`left:${bx+t.x*b/2-3}px;top:${by+(t.y+2)*b/2-5}px;width:${b+5}px`;
   tray.classList.toggle('hot',S.tray.length>=5&&!ghost);
   const n=S.tiles.filter(t=>t.s!==3).length;$('left').innerHTML=`남은 타일 ${n}개<br>가진 별 ★${P.w}`;
   $('lvb').textContent=`${S.lv+1}단계`;$('snd').textContent=P.snd?'소리 켬':'소리 끔';$('snd').setAttribute('aria-pressed',P.snd);
