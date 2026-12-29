@@ -10,6 +10,12 @@ service cloud.firestore {
       return !exists(/databases/$(database)/documents/owners/$(name))
         || (request.auth != null && get(/databases/$(database)/documents/owners/$(name)).data.uid == request.auth.uid);
     }
+    // 이 별명의 주인이 맞는지 (별명을 바꿀 때 옛 기록을 지우는 데 쓴다)
+    function isOwner(name) {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/owners/$(name))
+        && get(/databases/$(database)/documents/owners/$(name)).data.uid == request.auth.uid;
+    }
     // 내 진행 기록: 본인만 읽고 쓴다
     match /users/{uid} {
       allow get: if request.auth != null && request.auth.uid == uid;
@@ -19,12 +25,13 @@ service cloud.firestore {
         && request.resource.data.rev is string && request.resource.data.rev.size() <= 60
         && request.resource.data.data is string && request.resource.data.data.size() <= 20000;
     }
-    // 별명의 주인: 아직 주인이 없는 별명만 묶을 수 있고, 바꾸거나 지울 수 없다
+    // 별명의 주인: 아직 주인이 없는 별명만 묶을 수 있고, 바꿀 수 없다. 지우는 것은 주인만 할 수 있다
     match /owners/{name} {
       allow get: if request.auth != null && resource != null && resource.data.uid == request.auth.uid;
       allow create: if request.auth != null && okName(name)
         && request.resource.data.keys().hasOnly(['uid']) && request.resource.data.uid == request.auth.uid
         && exists(/databases/$(database)/documents/players/$(name));
+      allow delete: if request.auth != null && resource != null && resource.data.uid == request.auth.uid;
     }
     // 전체 순위: 새로 만들거나, 전보다 좋은 기록일 때만 바꿀 수 있다
     match /players/{name} {
@@ -39,6 +46,7 @@ service cloud.firestore {
       allow list: if request.query.limit <= 10;
       allow create: if okName(name) && okPlayer();
       allow update: if okPlayer() && mayUse(name) && request.resource.data.rank > resource.data.rank;
+      allow delete: if isOwner(name);
     }
     // 단계별 순위: 1~100단계, 말이 안 되게 빠른 기록은 거절한다
     match /stages/{stage}/scores/{name} {
@@ -53,6 +61,7 @@ service cloud.firestore {
       allow list: if request.query.limit <= 10;
       allow create: if okScore();
       allow update: if okScore() && request.resource.data.ms < resource.data.ms;
+      allow delete: if isOwner(name);
     }
   }
 }
