@@ -261,7 +261,9 @@ const use=f=>{clock();since=0;clearTimeout(timer);ghost=null;const n=S.used+1,ms
 const act={
   undo:()=>use(()=>{const it=S.items;S=JSON.parse(hist.pop());S.items={...it,undo:0}}),
   mix:()=>use(()=>{mix(S);S.items.mix=0;hist=[]}),
-  out:()=>use(()=>{S.tray.splice(0,3).forEach(i=>{S.tiles[i].s=2;S.held.reduce((a,b)=>b.length<a.length?b:a).push(i)});S.items.out=0;hist=[]})};
+  out:()=>use(()=>{const m=S.tray.splice(0,3),cs=[0,1,2].sort((a,b)=>S.held[a].length-S.held[b].length).slice(0,m.length).sort();
+    // 세 칸에 하나씩 나눠 쌓는다 (1~2개뿐이면 덜 쌓인 칸부터)
+    m.forEach((i,n)=>{S.tiles[i].s=2;S.held[cs[n]].push(i)});S.items.out=0;hist=[]})};
 // 별을 내고 아이템 1개를 채운다
 const pay=i=>{if(P.w<PRICE||S.items[i])return false;P.w-=PRICE;S.items[i]=1;return true};
 const shop=i=>{const ok=P.w>=PRICE;show(`<h2>${NAME[i]} 충전</h2><p>${ok?`별 ${PRICE}개를 쓰면 1번 더 쓸 수 있어요.`:`별 ${PRICE}개가 필요해요. 새 단계를 깨면 1~3개, 이미 깬 단계는 1개를 받아요.`}<br>가진 별 ★${P.w}</p>${ok?go('ok',`별 ${PRICE}개로 충전`,1):''}${go('no',ok?'그만두기':'게임으로 돌아가기',!ok)}`,{...(ok?{ok:()=>{if(pay(i)){beep(660,990);draw();save()}close()}}:{}),no:close})};
