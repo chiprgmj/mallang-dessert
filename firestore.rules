@@ -63,5 +63,25 @@ service cloud.firestore {
       allow update: if okScore() && request.resource.data.ms < resource.data.ms;
       allow delete: if isOwner(name);
     }
+    // 방명록: 별명마다 하루 3개까지. 자기 글은 별명 주인이, 모든 글은 관리자가 지울 수 있다
+    match /guestbook/{id} {
+      function okPost() {
+        let d = request.resource.data;
+        let now = request.time.toMillis() + 32400000;
+        return d.keys().hasOnly(['name', 'text', 'day', 'no', 'at']) && d.keys().hasAll(['name', 'text', 'day', 'no', 'at'])
+          && d.name is string && okName(d.name)
+          && d.text is string && d.text.size() >= 1 && d.text.size() <= 50
+          && d.day is int && now >= d.day * 86400000 && now < (d.day + 1) * 86400000
+          && d.no is int && d.no >= 1 && d.no <= 3
+          && d.at == request.time
+          && id == d.name + '_' + string(d.day) + '_' + string(d.no)
+          && exists(/databases/$(database)/documents/players/$(d.name)) && mayUse(d.name);
+      }
+      allow get: if true;
+      allow list: if request.query.limit <= 30;
+      allow create: if okPost();
+      allow delete: if request.auth != null
+        && (request.auth.uid == 'E8Hmnqy0phg39QNyQNA2tCnrkUt1' || isOwner(resource.data.name));
+    }
   }
 }

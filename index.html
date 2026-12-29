@@ -114,7 +114,14 @@ header button{height:44px;padding:0 11px;white-space:nowrap;border-radius:14px;b
 #rk div{display:flex;gap:10px;align-items:center;min-height:40px;padding:0 12px;border-radius:10px}
 #rk div:nth-child(odd){background:#fff3f6}#rk .me{background:#ffe9a8!important}
 #rk b{font-weight:400;width:26px;flex:none;color:var(--cherry);font-size:18px}#rk span{flex:1;overflow:hidden;text-overflow:ellipsis}#rk i{font-style:normal;flex:none}
-.tab{display:grid;grid-template-columns:1fr 1fr;gap:8px}.tab button,.stp button{height:44px;border-radius:14px;background:#ffdbe3;padding:0 14px}
+.tab{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.tab button,.stp button{height:44px;border-radius:14px;background:#ffdbe3;padding:0 14px}.tab button{padding:0}
+#gbf{display:grid;grid-template-columns:minmax(0,1fr) 76px;gap:8px;margin-top:10px}#gbt{height:46px;border:2px solid #e59bb0;border-radius:14px;padding:0 12px;font:16px Jua,sans-serif;color:var(--ink);background:#fff;min-width:0}#gbs{border-radius:14px;background:var(--cherry);color:#fff}#gbs:disabled{opacity:.5}
+#card .tip{font-size:13px;color:#8a4560;margin:6px 0 0}
+#gb{height:min(300px,42vh);overflow-y:auto;margin:10px 0 0;padding:0;list-style:none;text-align:left}
+#gb li{padding:8px 12px;border-radius:12px;margin-bottom:6px;background:#fff3f6;overflow-wrap:anywhere}#gb li.me{background:#ffe9a8}
+#gb small{display:flex;align-items:center;gap:8px;font-size:13px;color:#8a4560}#gb small b{font-weight:400;font-size:15px;color:var(--cherry)}#gb .me small b{color:#a51d3f}
+#gb button{margin-left:auto;height:36px;margin-block:-6px;padding:0 10px;border-radius:10px;background:none;color:#8a4560;text-decoration:underline}
+#gb p{text-align:center;padding-top:60px;margin:0}
 .snr{display:grid;grid-template-columns:minmax(0,1fr) 40px 84px;align-items:center;gap:6px 8px;margin:14px 0;font-size:18px;text-align:left}.snr button{grid-column:2/4;justify-self:end}.snr input{width:100%;height:44px;margin:0;accent-color:var(--cherry);grid-column:1/3}.snr output{text-align:right}.snr input:disabled,.snr input:disabled+output{opacity:.4}.snr button{width:84px;height:44px;border-radius:14px;background:#ffdbe3}.snr button[aria-checked=true]{background:var(--cherry);color:#fff}
 .tab button[aria-pressed=true]{background:var(--cherry);color:#fff}
 .stp{display:flex;align-items:center;justify-content:space-between;margin-top:8px}.stp button:disabled{opacity:.4}
@@ -353,9 +360,9 @@ const fetchTop=async lv=>{const f=lv?'ms':'rank';
   if(q.code!==200||!Array.isArray(q.data))return null;
   return q.data.filter(x=>x.document).map(({document:d})=>({n:decodeURIComponent(d.name.split('/').pop()),ms:+d.fields.ms?.integerValue,top:+d.fields.top?.integerValue}))};
 let ask=0;
-const ranks=async lv=>{const id=++ask,back=()=>{ask++;close();if(S.over)end()};
-  show(`<h2>순위</h2>${P.name?'':go('mk','별명 정하고 순위 올리기')+'<div style="height:10px"></div>'}<div class="tab"><button id="ra" aria-pressed="${!lv}">전체</button><button id="rs" aria-pressed="${!!lv}">단계별</button></div>${lv?`<div class="stp"><button id="pv" ${lv<2?'disabled':''}>이전</button><span>${lv}단계</span><button id="nxs" ${lv>=LV.length?'disabled':''}>다음</button></div>`:''}<div id="rk"><p>불러오는 중이에요</p></div>${go('bk','게임으로 돌아가기',1)}${P.name?go('rn','별명 바꾸기'):''}${go('gg',P.uid?'구글로 기록 지키는 중':'구글로 기록 지키기')}`,
-    {gg:()=>account(lv),...(P.name?{}:{mk:()=>naming(lv)}),...(P.name?{rn:()=>rename(lv)}:{}),ra:()=>ranks(0),rs:()=>ranks(lv||S.lv+1),...(lv?{pv:()=>ranks(lv-1),nxs:()=>ranks(lv+1)}:{}),bk:back});
+const ranks=async lv=>{if(lv==='g')return book();const id=++ask,back=()=>{ask++;close();if(S.over)end()};
+  show(`<h2>순위</h2>${P.name?'':go('mk','별명 정하고 순위 올리기')+'<div style="height:10px"></div>'}<div class="tab"><button id="ra" aria-pressed="${!lv}">전체</button><button id="rs" aria-pressed="${!!lv}">단계별</button><button id="rg" aria-pressed="false">방명록</button></div>${lv?`<div class="stp"><button id="pv" ${lv<2?'disabled':''}>이전</button><span>${lv}단계</span><button id="nxs" ${lv>=LV.length?'disabled':''}>다음</button></div>`:''}<div id="rk"><p>불러오는 중이에요</p></div>${go('bk','게임으로 돌아가기',1)}${P.name?go('rn','별명 바꾸기'):''}${go('gg',P.uid?'구글로 기록 지키는 중':'구글로 기록 지키기')}`,
+    {gg:()=>account(lv),...(P.name?{}:{mk:()=>naming(lv)}),...(P.name?{rn:()=>rename(lv)}:{}),ra:()=>ranks(0),rs:()=>ranks(lv||S.lv+1),rg:()=>book(),...(lv?{pv:()=>ranks(lv-1),nxs:()=>ranks(lv+1)}:{}),bk:back});
   await cloud();const a=await fetchTop(lv);if(id!==ask||!$('rk'))return;
   const rows=a?.filter(x=>lv||x.top>0);
   $('rk').innerHTML=!a?'<p>순위를 불러오지 못했어요. 잠시 뒤 다시 열어보세요.</p>':!rows.length?'<p>아직 기록이 없어요. 첫 주인공이 되어보세요!</p>':
@@ -369,6 +376,38 @@ const naming=lv=>{ask++;show(`<h2>별명 정하기</h2><p>한글, 영어, 숫자
     // 거절되면 이미 있는 별명인지, 저장소 문제인지 구분한다
     const c=q.code===409||q.code===400||q.code===403?(await call(path,'GET')).code:0;
     say(c===200?'이미 있는 별명이에요. 다른 별명을 골라주세요.':c?'순위표가 아직 준비 중이에요. 나중에 다시 해주세요.':'인터넷 연결을 확인해 주세요.');if($('ok'))$('ok').disabled=false}});$('nm').focus()};
+
+/* ---------- 방명록: guestbook/{별명}_{날짜}_{번호} = {name, text, day, no, at} ---------- */
+// 별명마다 하루 3개까지. 자기 글은 구글 로그인한 사람만, 모든 글은 관리자만 지울 수 있다
+const ADMIN='E8Hmnqy0phg39QNyQNA2tCnrkUt1',PERDAY=3;
+const when=t=>{const d=new Date(t),n=new Date(),p=x=>String(x).padStart(2,'0');return d.toDateString()===n.toDateString()?`오늘 ${p(d.getHours())}:${p(d.getMinutes())}`:`${d.getFullYear()===n.getFullYear()?'':d.getFullYear()+'년 '}${d.getMonth()+1}월 ${d.getDate()}일`};
+const book=async()=>{const id=++ask,say=t=>{if(id===ask&&$('msg'))$('msg').textContent=t};
+  show(`<h2>방명록</h2><div class="tab"><button id="ra" aria-pressed="false">전체</button><button id="rs" aria-pressed="false">단계별</button><button id="rg" aria-pressed="true">방명록</button></div>${P.name?`<div id="gbf"><input id="gbt" maxlength="50" autocomplete="off" placeholder="한 줄 남기기" aria-label="방명록 글 (50자까지)"><button id="gbs">남기기</button></div><p class="tip">누구나 볼 수 있어요. 전화번호나 실명은 쓰지 마세요.</p>`:go('mk','별명 정하고 글 남기기')}<p id="msg" role="status"></p><ul id="gb"><p>불러오는 중이에요</p></ul>${go('bk','게임으로 돌아가기',1)}`,
+    {ra:()=>ranks(0),rs:()=>ranks(S.lv+1),rg:()=>book(),bk:()=>{ask++;close();if(S.over)end()},...(P.name?{gbs:()=>write()}:{mk:()=>naming('g')})});
+  const load=async()=>{const q=await call(':runQuery','POST',{structuredQuery:{from:[{collectionId:'guestbook'}],orderBy:[{field:{fieldPath:'at'},direction:'DESCENDING'}],limit:30}});
+    if(id!==ask||!$('gb'))return;
+    if(q.code!==200||!Array.isArray(q.data))return void($('gb').innerHTML='<p>방명록을 불러오지 못했어요. 잠시 뒤 다시 열어보세요.</p>');
+    const a=q.data.filter(x=>x.document).map(({document:d})=>({key:d.name.split('/').pop(),n:d.fields.name.stringValue,t:d.fields.text.stringValue,at:d.fields.at.timestampValue}));
+    $('gb').innerHTML=a.length?a.map((x,i)=>`<li class="${x.n===P.name?'me':''}"><small><b>${esc(x.n)}</b>${when(x.at)}${user&&(user.uid===ADMIN||x.n===P.name)?`<button data-i="${i}" aria-label="${esc(x.n)}의 글 지우기">지우기</button>`:''}</small>${esc(x.t)}</li>`).join(''):'<p>아직 글이 없어요. 첫 글을 남겨보세요!</p>';
+    // 실수로 지우지 않게 두 번 눌러야 지워진다
+    for(const b of $('gb').querySelectorAll('button'))b.onclick=async()=>{if(!b.dataset.ok){b.dataset.ok=1;b.textContent='정말 지울까요?';return}
+      b.disabled=true;const q=await call('/guestbook/'+encodeURIComponent(decodeURIComponent(a[b.dataset.i].key)),'DELETE');
+      if(q.code===200){say('글을 지웠어요.');load()}else{b.disabled=false;say(q.code?'이 글은 지울 수 없어요.':'인터넷 연결을 확인해 주세요.')}}};
+  const write=async()=>{const e=$('gbt'),t=e.value.replace(/\s+/g,' ').trim(),stop=m=>{say(m);if(id===ask&&$('gbs'))$('gbs').disabled=false};
+    if(!t)return say('남길 글을 적어주세요.');
+    if([...t].length>50)return say('50자까지 쓸 수 있어요.');
+    if(/\d{3,4}[-. ]?\d{4}/.test(t))return say('전화번호는 빼고 적어주세요.');
+    if(/https?:|www\./i.test(t))return say('링크는 남길 수 없어요.');
+    $('gbs').disabled=true;say('남기는 중이에요');await cloud();
+    const day=Math.floor((Date.now()+324e5)/864e5);let no=1,q;
+    for(;no<=PERDAY;no++){q=await call('/guestbook/'+encodeURIComponent(`${P.name}_${day}_${no}`),'GET');if(q.code!==200)break}
+    if(no>PERDAY)return stop('하루에 3개까지 남길 수 있어요. 내일 또 남겨주세요!');
+    if(q.code!==404)return stop(q.code?'방명록이 아직 준비 중이에요. 나중에 다시 해주세요.':'인터넷 연결을 확인해 주세요.');
+    q=await call(':commit','POST',{writes:[{update:{name:DB.split('/v1/')[1]+`/guestbook/${P.name}_${day}_${no}`,fields:{name:{stringValue:P.name},text:{stringValue:t},day:{integerValue:String(day)},no:{integerValue:String(no)}}},updateTransforms:[{fieldPath:'at',setToServerValue:'REQUEST_TIME'}],currentDocument:{exists:false}}]});
+    if(q.code!==200)return stop(q.code?'글을 남기지 못했어요. 폰의 날짜와 시간이 맞는지 확인해 주세요.':'인터넷 연결을 확인해 주세요.');
+    beep(660,990);if(id!==ask||!$('gbt'))return;e.value='';stop('남겼어요!');load()};
+  if($('gbt'))$('gbt').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing&&!$('gbs').disabled)write()};
+  if(P.uid&&!user)await loadAuth().catch(()=>{});load()};
 
 // 별명 바꾸기: 새 별명을 먼저 확보하고 기록을 옮긴 다음 옛 별명을 지운다 (구글 로그인한 사람만)
 const rename=lv=>{ask++;const back=()=>ranks(lv),say=t=>{if($('msg'))$('msg').textContent=t};
