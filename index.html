@@ -113,7 +113,7 @@ header button{height:44px;padding:0 11px;white-space:nowrap;border-radius:14px;b
 #rk div:nth-child(odd){background:#fff3f6}#rk .me{background:#ffe9a8!important}
 #rk b{font-weight:400;width:26px;flex:none;color:var(--cherry);font-size:18px}#rk span{flex:1;overflow:hidden;text-overflow:ellipsis}#rk i{font-style:normal;flex:none}
 .tab{display:grid;grid-template-columns:1fr 1fr;gap:8px}.tab button,.stp button{height:44px;border-radius:14px;background:#ffdbe3;padding:0 14px}
-.snr{display:flex;align-items:center;justify-content:space-between;margin:10px 0;font-size:18px}.snr button{width:84px;height:44px;border-radius:14px;background:#ffdbe3}.snr button[aria-checked=true]{background:var(--cherry);color:#fff}
+.snr{display:grid;grid-template-columns:minmax(0,1fr) 40px 84px;align-items:center;gap:6px 8px;margin:14px 0;font-size:18px;text-align:left}.snr button{grid-column:2/4;justify-self:end}.snr input{width:100%;height:44px;margin:0;accent-color:var(--cherry);grid-column:1/3}.snr output{text-align:right}.snr input:disabled,.snr input:disabled+output{opacity:.4}.snr button{width:84px;height:44px;border-radius:14px;background:#ffdbe3}.snr button[aria-checked=true]{background:var(--cherry);color:#fff}
 .tab button[aria-pressed=true]{background:var(--cherry);color:#fff}
 .stp{display:flex;align-items:center;justify-content:space-between;margin-top:8px}.stp button:disabled{opacity:.4}
 #nm{display:block;width:100%;height:50px;border:2px solid #e59bb0;border-radius:14px;font:18px Jua,sans-serif;text-align:center;color:var(--ink);background:#fff}
@@ -213,14 +213,20 @@ const save=()=>{try{localStorage.setItem(KEY,JSON.stringify({P,S}))}catch(e){}};
 window.claude?.hot?.snapshot?.(()=>({P,S}));
 
 /* ---------- 소리 ---------- */
-// 테마곡: 처음에는 꺼져 있고, 켰을 때만 파일을 받는다. 화면을 벗어나면 멈춘다
-let song=null;const tune=()=>{if(!P.bgm||document.hidden)return song?.pause();
-  if(!song){song=new Audio('theme.mp3');song.loop=true;song.onerror=()=>{song=null;if($('sb')&&$('msg'))$('msg').textContent='테마곡을 불러오지 못했어요. 인터넷을 확인하고 다시 켜주세요.'}}
-  if(song.paused)song.play().catch(()=>{})};
-// 브라우저는 화면을 눌러야 소리를 허락하므로, 누를 때마다 멈춰 있으면 다시 튼다
-addEventListener('click',()=>{if(P.bgm&&(!song||song.paused))tune()});
+// 음량은 0~100으로 저장하고, 50이 기본 크기다
+let ac;const vol=k=>(P[k]??50)/50,audio=()=>{ac=ac||new AudioContext();if(ac.state!=='running')ac.resume().catch(()=>{});return ac};
+const beep=(...f)=>{if(!P.snd||!vol('vf'))return;try{audio();f.forEach((q,i)=>{const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+i*.08;o.type='triangle';o.frequency.value=q;g.gain.setValueAtTime(.12*vol('vf'),t);g.gain.exponentialRampToValueAtTime(.001,t+.16);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+.17)})}catch(e){}};
+// 테마곡: 소리 창에서 직접 켰을 때만 나온다. 켠 상태는 저장하지 않아서 게임을 열 때마다 꺼져 있다
+let bgm=false,song=null,sg=null;
+// 아이폰은 audio.volume을 바꿀 수 없어서 Web Audio로 음량을 조절한다
+const level=()=>{if(sg)sg.gain.value=vol('vb');else if(song)song.volume=Math.min(1,vol('vb'))};
+const tune=()=>{if(!bgm||document.hidden)return song?.pause();
+  if(!song){const a=song=new Audio('theme.mp3');a.loop=true;sg=null;a.onerror=()=>{if(song!==a)return;song=sg=null;bgm=false;if($('sb')){sounds();$('msg').textContent='테마곡을 불러오지 못했어요. 인터넷을 확인하고 다시 켜주세요.'}};
+    try{const g=audio().createGain();ac.createMediaElementSource(a).connect(g).connect(ac.destination);sg=g}catch(e){}}
+  level();try{audio()}catch(e){}if(song.paused)song.play().catch(()=>{})};
+// 다른 앱에 다녀온 뒤 브라우저가 소리를 막아두었으면, 화면을 누를 때 이어서 튼다
+addEventListener('click',()=>{if(bgm&&song&&(song.paused||ac?.state!=='running'))tune()});
 document.addEventListener('visibilitychange',()=>tune());addEventListener('pagehide',()=>song?.pause());
-let ac;const beep=(...f)=>{if(!P.snd)return;try{ac=ac||new AudioContext();ac.resume();f.forEach((q,i)=>{const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+i*.08;o.type='triangle';o.frequency.value=q;g.gain.setValueAtTime(.12,t);g.gain.exponentialRampToValueAtTime(.001,t+.16);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+.17)})}catch(e){}};
 
 /* ---------- 화면 ---------- */
 const stage=$('stage'),tray=$('tray'),ledge=$('ledge');
@@ -306,10 +312,11 @@ const levels=first=>{show(`<h2>단계 고르기</h2><p>밝은 타일을 눌러 �
   card.querySelector(`[data-l="${S.lv}"]`)?.scrollIntoView({block:'center'});
   card.querySelectorAll('[data-l]').forEach(b=>b.onclick=()=>begin(+b.dataset.l))};
 $('lvb').onclick=levels;
-// 소리 창: 테마곡과 효과음을 따로 켜고 끈다
-const sounds=()=>{const row=(id,t,on)=>`<div class="snr"><span>${t}</span><button id="${id}" role="switch" aria-checked="${!!on}" aria-label="${t}">${on?'켬':'끔'}</button></div>`;
-  show(`<h2>소리</h2>${row('sb','테마곡',P.bgm)}${row('se','효과음',P.snd)}<p id="msg" role="status"></p>${go('bk','게임으로 돌아가기',1)}`,{bk:close,
-    sb:()=>{P.bgm=!P.bgm;save();sounds();$('sb').focus();tune()},se:()=>{P.snd=!P.snd;save();sounds();$('se').focus();beep(600)}})};
+// 소리 창: 테마곡과 효과음을 따로 켜고 끄고, 크기를 조절한다
+const sounds=()=>{const row=(id,t,on,v)=>`<div class="snr"><span>${t}</span><button id="${id}" role="switch" aria-checked="${!!on}" aria-label="${t}">${on?'켬':'끔'}</button><input id="${v}" type="range" min="0" max="100" step="5" value="${P[v]??50}" aria-label="${t} 크기" ${on?'':'disabled'}><output id="${v}o">${P[v]??50}</output></div>`;
+  show(`<h2>소리</h2>${row('sb','테마곡',bgm,'vb')}${row('se','효과음',P.snd,'vf')}<p id="msg" role="status"></p>${go('bk','게임으로 돌아가기',1)}`,{bk:close,
+    sb:()=>{bgm=!bgm;sounds();$('sb').focus();tune()},se:()=>{P.snd=!P.snd;save();sounds();$('se').focus();beep(600)}});
+  for(const v of['vb','vf']){$(v).oninput=()=>{P[v]=+$(v).value;$(v+'o').textContent=P[v];level()};$(v).onchange=()=>{save();if(v==='vf')beep(600)}}};
 $('snd').onclick=sounds;
 addEventListener('keydown',e=>{if(e.key==='Escape'&&!veil.hidden&&!S.over)close()});
 
@@ -383,7 +390,7 @@ const account=lv=>{ask++;const say=t=>{if($('msg'))$('msg').textContent=t},back=
   if(P.uid)return show(`<h2>기록 지키는 중</h2><p>${P.name?`별명 <b>${esc(P.name)}</b> 님의 `:''}별, 단계, 시간 기록이 구글 계정에 저장돼요. 다른 기기에서도 같은 계정으로 로그인하면 이어져요.</p><p id="msg" role="status"></p>${go('no','돌아가기',1)}${go('lo','로그아웃')}`,{no:back,lo:async()=>{
     // 기록이 안전하게 올라간 것을 확인한 뒤에만 이 기기를 비운다
     $('lo').disabled=true;say('기록을 저장하는 중이에요');if(!await sync()){say('기록을 저장하지 못해서 로그아웃하지 않았어요. 인터넷을 확인해 주세요.');if($('lo'))$('lo').disabled=false;return}
-    await A.signOut(A.auth).catch(()=>{});user=null;P={open:1,stars:{},snd:P.snd,bgm:P.bgm,w:0};S=undefined;begin(0);levels()}});
+    await A.signOut(A.auth).catch(()=>{});user=null;P={open:1,stars:{},snd:P.snd,vb:P.vb,vf:P.vf,w:0};S=undefined;begin(0);levels()}});
   show(`<h2>구글로 기록 지키기</h2><p>${INAPP?'지금 화면에서는 구글 로그인이 막혀 있어요. 주소를 복사해서 크롬이나 사파리로 열어주세요.':'폰을 바꿔도 별과 단계, 별명이 이어져요. 순위에는 별명만 보이고, 로그인한 이메일은 게임을 만든 사람의 관리 화면에만 보여요.'}</p><p id="msg" role="status"></p>${INAPP?'':go('in','구글로 로그인',1)}${go('no','나중에 하기',INAPP)}`,{no:back,...(INAPP?{}:{in:async()=>{
     if(!A)return;$('in').disabled=true;let c;
     try{c=await A.signInWithPopup(A.auth,new A.GoogleAuthProvider())}
