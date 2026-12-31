@@ -38,7 +38,7 @@ service cloud.firestore {
       function okPlayer() {
         let d = request.resource.data;
         return d.keys().hasOnly(['top', 'ms', 'rank']) && d.keys().hasAll(['top', 'ms', 'rank'])
-          && d.top is int && d.top >= 0 && d.top <= 150
+          && d.top is int && d.top >= 0 && d.top <= 200
           && d.ms is int && d.ms >= 5000 && d.ms <= 99999999
           && d.rank == d.top * 100000000 - d.ms;
       }
@@ -48,11 +48,11 @@ service cloud.firestore {
       allow update: if okPlayer() && mayUse(name) && request.resource.data.rank > resource.data.rank;
       allow delete: if isOwner(name);
     }
-    // 단계별 순위: 1~150단계, 말이 안 되게 빠른 기록은 거절한다
+    // 단계별 순위: 1~200단계, 말이 안 되게 빠른 기록은 거절한다
     match /stages/{stage}/scores/{name} {
       function okScore() {
         let d = request.resource.data;
-        return stage.matches('^([1-9][0-9]?|1[0-4][0-9]|150)$')
+        return stage.matches('^([1-9][0-9]?|1[0-9][0-9]|200)$')
           && d.keys().hasOnly(['ms']) && d.ms is int
           && d.ms >= (int(stage) > 10 ? 20000 : 5000) && d.ms <= 99999999
           && exists(/databases/$(database)/documents/players/$(name)) && mayUse(name);
